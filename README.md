@@ -59,7 +59,7 @@ All settings (WiFi credentials, GPIO pins) are configured from the web interface
 | SCL      | GPIO 17 | SCL (GPIO 6) |
 | SDA      | GPIO 16 | SDA (GPIO 7) |
 | RESET    | GPIO 21 | A0 (GPIO 18) |
-| SELFBOOT | GPIO 19 | A1 (GPIO 17) |
+| SELFBOOT (optional) | GPIO 19 | A1 (GPIO 17) |
 | 3.3V     | 3.3V    | 3V |
 | GND      | GND     | GND |
 
@@ -74,11 +74,12 @@ Pins are reconfigurable from `http://ESP32-IP/config`.
 
 - ✅ Full SigmaStudio TCPi protocol over WiFi (TCP port 8086)
 - ✅ **Hardware safeload** — no pops or clicks when changing parameters in real time
-- ✅ **Save to EEPROM** from the web interface (selfboot)
+- ✅ **Presets** stored on the ESP32, selected in the web interface and loaded at power-on
+- ✅ **Save to EEPROM** from the web interface (selfboot, optional)
 - ✅ Web interface for WiFi and GPIO configuration
 - ✅ Shows assigned IP address before rebooting after WiFi setup
 - ✅ AP mode for first-time setup from any phone or PC
-- ✅ BOOT button triggers DSP hardware reset
+- ✅ BOOT button resets the DSP and reloads the active preset
 
 ---
 
@@ -86,18 +87,32 @@ Pins are reconfigurable from `http://ESP32-IP/config`.
 
 | URL | Description |
 |-----|-------------|
-| `http://IP/` | Status, Save to EEPROM button, DSP reset |
-| `http://IP/config` | WiFi credentials and GPIO pins |
-| `http://IP/status` | JSON status |
-| `http://IP/factory_reset` | Clear all settings |
+| `http://IP/` | Status, presets, DSP reset, Save to EEPROM |
+| `http://IP/config` | WiFi credentials, GPIO pins, factory reset |
+| `http://IP/api/...` | [JSON API](docs/API.md) for scripts and other apps |
 
-### Save to EEPROM (selfboot)
+### Presets
 
-1. Do a **Link Compile Download** in SigmaStudio as usual
-2. Open `http://ESP32-IP/` → click **Save to EEPROM**
-3. Wait ~5 seconds
-4. Enable the SELFBOOT pin/jumper on your DSP board
-5. Power cycle → the ADAU1701 boots autonomously from EEPROM
+The ESP32 stores DSP programs in its own flash and loads the active one into the DSP at every power-on,
+before it connects to WiFi. No EEPROM or SELFBOOT wiring is needed.
+
+1. Do a **Link Compile Download** in SigmaStudio. It is stored as **Latest download** and becomes active.
+2. To keep it, open `http://ESP32-IP/`, enter a name and click **Save preset**.
+3. Click **Load** to switch. The selected preset is also loaded at the next power-on.
+
+Changes made with SigmaStudio's live controls are not stored on their own. Do another Link Compile Download
+when you are finished.
+
+**SELFBOOT:** set it low if your board has a switch or jumper. If it is high, the DSP first boots from its EEPROM.
+The ESP32 detects this, waits until it has finished and then loads the preset, so you may briefly hear the
+EEPROM program. To avoid that, save an empty program to the EEPROM.
+
+### Save to EEPROM (optional)
+
+Only needed if the DSP should start without the ESP32.
+
+1. Load the preset you want, then open **Boot without the ESP32** and click **Save active preset to EEPROM**
+2. Set SELFBOOT high on your DSP board and power cycle it
 
 ---
 
@@ -116,7 +131,7 @@ Pins are reconfigurable from `http://ESP32-IP/config`.
 
 ## Build from source
 
-This is a [PlatformIO](https://platformio.org) project. The source is in `src/main.cpp`.
+This is a [PlatformIO](https://platformio.org) project. See [Project structure](#project-structure) for the source layout.
 
 ```bash
 # Generic ESP32
@@ -142,6 +157,33 @@ esptool --chip esp32 merge-bin \
   0x8000  .pio/build/esp32dev/partitions.bin \
   0x10000 .pio/build/esp32dev/firmware.bin
 ```
+
+---
+
+## Project structure
+
+| Path | Contents |
+|------|----------|
+| `src/main.cpp` | Creates the modules and connects them |
+| `src/Board.h` | Default and reserved pins for each board |
+| `src/Settings` | Settings stored in flash |
+| `src/DspBridge` | Passes SigmaStudio packets to the DSP, captures downloads |
+| `src/Presets` | Stores downloads, loads presets at power-on and on request |
+| `src/WebApi` | JSON API and web app hosting |
+| `web/` | Web app: plain HTML, CSS and JavaScript, no build step |
+| `lib/I2cBus` | I2C access for devices with 16-bit register addresses |
+| `lib/Adau1701` | DSP driver, register map, selfboot image builder |
+| `lib/I2cEeprom` | EEPROM page writer |
+| `lib/PresetStore` | Named data blobs in flash (LittleFS) |
+| `lib/Tcpi` | SigmaStudio TCPi protocol and TCP server |
+| `lib/WifiLink` | WiFi connection with hotspot fallback |
+| `lib/StatusLed` | Status LED (GPIO or NeoPixel) |
+
+The modules in `lib/` do not depend on `src/`, so they can be copied into other projects.
+
+- **New board:** add its pins and data partition to `src/Board.h` and an environment to `platformio.ini`.
+- **New API endpoint:** add a route in `src/WebApi.cpp`, a function in `web/api.js` and a line in `docs/API.md`.
+- **Another device for SigmaStudio:** implement `TcpiDevice` from `lib/Tcpi`.
 
 ---
 

@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>ADAU1701-TCPi-ESP32</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <h1>ADAU1701-TCPi-ESP32</h1>
+  <nav>
+    <a href="#status">Status</a>
+    <a href="#config">Configuration</a>
+  </nav>
+
+  <div id="message" role="status" hidden></div>
+
+  <main id="status">
+    <dl class="card">
+      <dt>IP</dt><dd id="ip">–</dd>
+      <dt>Network</dt><dd id="network">–</dd>
+      <dt>DSP</dt><dd id="dsp">–</dd>
+      <dt>TCP port</dt><dd id="port">–</dd>
+      <dt>Preset</dt><dd id="preset">–</dd>
+    </dl>
+    <p id="setup-hint" class="note warn" hidden>
+      Setup mode: open <a href="#config">Configuration</a> to connect the device to your WiFi.
+    </p>
+    <p id="download-error" class="note err" hidden></p>
+
+    <h2>Presets</h2>
+    <ul id="presets"></ul>
+    <small id="presets-hint"></small>
+    <form id="save-form" hidden>
+      <label>Save the latest download as <input name="name" maxlength="63" required placeholder="Preset name"></label>
+      <button class="green">Save preset</button>
+    </form>
+
+    <h2>DSP</h2>
+    <button id="reset-dsp" class="gray">Reset DSP</button>
+    <details>
+      <summary>Boot without the ESP32 (EEPROM)</summary>
+      <small>Writes the active preset to the EEPROM on the DSP board. The DSP starts it on its own if its
+        SELFBOOT pin is high. You do not need this for presets.</small>
+      <button id="save-eeprom" class="gray" disabled>Save active preset to EEPROM</button>
+    </details>
+  </main>
+
+  <main id="config" hidden>
+    <h2>WiFi</h2>
+    <form id="wifi-form">
+      <label>SSID <input name="ssid" maxlength="32" required></label>
+      <label>Password <input name="password" type="password" maxlength="63" placeholder="leave empty to keep current"></label>
+      <button>Save WiFi &amp; reboot</button>
+    </form>
+
+    <h2>GPIO pins</h2>
+    <small id="reserved-pins"></small>
+    <form id="pins-form">
+      <div class="grid">
+        <label>SCL <input name="scl" type="number" min="0" required></label>
+        <label>SDA <input name="sda" type="number" min="0" required></label>
+        <label>RESET <input name="reset" type="number" min="0" required></label>
+        <label>SELFBOOT <input name="selfboot" type="number" min="0" placeholder="not connected"></label>
+        <label>LED <input name="led" type="number" min="0" required></label>
+      </div>
+      <button>Save pins &amp; reboot</button>
+    </form>
+
+    <h2>Factory reset</h2>
+    <small>Clears the WiFi and pin settings. Presets are kept.</small>
+    <button id="factory-reset" class="red">Clear all settings</button>
+  </main>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

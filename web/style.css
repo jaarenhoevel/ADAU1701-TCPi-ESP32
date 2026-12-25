@@ -1,0 +1,46 @@
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body { font-family: sans-serif; max-width: 480px; margin: 30px auto; padding: 0 16px; color: #222; }
+h1 { font-size: 1.5em; margin-bottom: 4px; }
+h2 { font-size: 1.15em; margin: 24px 0 8px; border-bottom: 1px solid #ddd; padding-bottom: 4px; }
+small { display: block; margin-top: 6px; color: #666; }
+
+nav { margin-bottom: 20px; }
+nav a { margin-right: 14px; color: #0078d4; text-decoration: none; font-size: 14px; }
+nav a:hover, nav a.active { text-decoration: underline; }
+
+.card { display: grid; grid-template-columns: 110px 1fr; gap: 4px; margin: 0 0 16px; padding: 14px;
+        background: #f7f7f7; border: 1px solid #e0e0e0; border-radius: 6px; font-size: 14px; }
+.card dt { font-weight: bold; color: #555; }
+.card dd { margin: 0; overflow-wrap: anywhere; }
+
+label { display: block; margin-top: 10px; font-size: 13px; color: #555; }
+input { width: 100%; margin-top: 4px; padding: 8px 10px; border: 1px solid #ccc; border-radius: 4px; font-size: 16px; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+
+button { display: block; width: 100%; margin-top: 12px; padding: 10px; border: 0; border-radius: 4px;
+         background: #0078d4; color: #fff; font-size: 15px; cursor: pointer; }
+button:hover { filter: brightness(.88); }
+button:disabled { opacity: .5; cursor: default; filter: none; }
+button.green { background: #1e7e34; }
+button.red { background: #dc3545; }
+button.gray { background: #6c757d; }
+
+button.small { display: inline-block; width: auto; margin: 0; padding: 6px 10px; font-size: 13px; }
+
+#presets { list-style: none; margin: 0; padding: 0; }
+#presets li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 10px;
+              border: 1px solid #e0e0e0; border-radius: 6px; margin-bottom: 6px; }
+#presets li.active { border-color: #1e7e34; background: #f0f9f2; }
+#presets .name { flex: 1 1 140px; overflow-wrap: anywhere; }
+#presets .badge { color: #1e7e34; font-size: 13px; font-weight: bold; }
+
+details { margin-top: 16px; }
+summary { cursor: pointer; font-size: 14px; color: #555; }
+main[inert] { opacity: .5; }
+
+.note { margin: 0 0 16px; padding: 10px; border: 1px solid; border-radius: 4px; font-size: 14px; }
+.ok { background: #d4edda; border-color: #c3e6cb; color: #155724; }
+.warn { background: #fff3cd; border-color: #ffc107; color: #856404; }
+.err { background: #f8d7da; border-color: #f5c6cb; color: #721c24; }

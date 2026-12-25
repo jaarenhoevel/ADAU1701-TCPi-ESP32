@@ -3,6 +3,11 @@
 WiFi bridge between **SigmaStudio** and the **ADAU1701 DSP** using a ~$3 ESP32.  
 Replaces ICP1 / ICP3 / ICP5 USB dongles. No pops or clicks thanks to hardware safeload.
 
+Stores your DSP programs as presets on the ESP32 and loads the active one at every power-on.
+
+Based on [rarranzb/ADAU1701-TCPi-ESP32](https://github.com/rarranzb/ADAU1701-TCPi-ESP32). This version adds
+presets, a JSON API, support for the Adafruit QT Py ESP32-S3 and a modular PlatformIO project.
+
 ![Hardware](docs/hardware.jpg)
 <!-- Photo: ESP32 connected to JAB4/ADAU1701 board. Save as docs/hardware.jpg -->
 
@@ -18,24 +23,28 @@ Replaces ICP1 / ICP3 / ICP5 USB dongles. No pops or clicks thanks to hardware sa
 
 ---
 
-## Flash the firmware
+## Build and flash
 
-> Options A, B and C flash a prebuilt image for the **generic ESP32 only**.
-> For the QT Py ESP32-S3, see [Build from source](#build-from-source).
+You need [PlatformIO](https://platformio.org), either as the VS Code extension or as the `pio` command line tool.
+Download or clone this repository, connect the board over USB and run this in the project folder:
 
-### Option A — Web browser (Chrome or Edge, no software needed)
-👉 **[Open web installer](https://rarranzb.github.io/ADAU1701-TCPi-ESP32)**
-
-### Option B — One command (Linux / macOS)
 ```bash
-curl -fsSL https://raw.githubusercontent.com/rarranzb/ADAU1701-TCPi-ESP32/main/install.sh | bash
+# Generic ESP32
+pio run -e esp32dev -t upload
+
+# Adafruit QT Py ESP32-S3, 8MB flash / no PSRAM
+pio run -e qtpy_esp32s3 -t upload
+
+# Adafruit QT Py ESP32-S3, 4MB flash / 2MB PSRAM
+pio run -e qtpy_esp32s3_n4r2 -t upload
 ```
 
-### Option C — Manual with esptool
-```bash
-pip install esptool
-esptool.py --chip esp32 --baud 460800 write_flash 0x0 firmware/ADAU1701_TCPi_ESP32.bin
-```
+The first build downloads the toolchain and takes a few minutes. `pio device monitor` shows the serial log.
+
+If the QT Py is not detected, hold **BOOT**, tap **RESET**, release **BOOT**, and upload again.
+
+> The first start formats the data partition used for presets. On a QT Py this erases files left there by
+> other firmware, such as CircuitPython.
 
 ---
 
@@ -77,6 +86,7 @@ Pins are reconfigurable from `http://ESP32-IP/config`.
 - ✅ **Presets** stored on the ESP32, selected in the web interface and loaded at power-on
 - ✅ **Save to EEPROM** from the web interface (selfboot, optional)
 - ✅ Web interface for WiFi and GPIO configuration
+- ✅ **JSON API** for scripts and other apps
 - ✅ Shows assigned IP address before rebooting after WiFi setup
 - ✅ AP mode for first-time setup from any phone or PC
 - ✅ BOOT button resets the DSP and reloads the active preset
@@ -124,39 +134,9 @@ Only needed if the DSP should start without the ESP32.
 | Cost | $30–40 | ~$3 |
 | No pops on parameter change | ✗ | ✅ |
 | Save to EEPROM | ✅ | ✅ |
+| Presets, selectable without a PC running SigmaStudio | ✗ | ✅ |
 | Web configuration | ✗ | ✅ |
 | Open source | ✗ | ✅ |
-
----
-
-## Build from source
-
-This is a [PlatformIO](https://platformio.org) project. See [Project structure](#project-structure) for the source layout.
-
-```bash
-# Generic ESP32
-pio run -e esp32dev -t upload
-
-# Adafruit QT Py ESP32-S3 (use qtpy_esp32s3_n4r2 for the PSRAM version)
-pio run -e qtpy_esp32s3 -t upload
-
-# Serial monitor
-pio device monitor
-```
-
-If the QT Py is not detected, hold **BOOT**, tap **RESET**, release **BOOT**, and upload again.
-
-To update the prebuilt ESP32 image used by the web installer, build it and merge it into a single file:
-
-```bash
-pip install esptool
-pio run -e esp32dev
-esptool --chip esp32 merge-bin \
-  -o firmware/ADAU1701_TCPi_ESP32.bin \
-  0x1000  .pio/build/esp32dev/bootloader.bin \
-  0x8000  .pio/build/esp32dev/partitions.bin \
-  0x10000 .pio/build/esp32dev/firmware.bin
-```
 
 ---
 
@@ -197,8 +177,11 @@ at the start of the next audio frame. The DSP never processes half-updated filte
 Large writes are split into 5-word chunks — one IST trigger per chunk.
 No muting needed.
 
+A Link Compile Download is recorded as a list of register writes and stored in flash. To load a preset,
+the ESP32 mutes the DSP, replays that list and starts the DSP again.
+
 ---
 
 ## License
 
-MIT — see [LICENSE](LICENSE)
+MIT — see [LICENSE](LICENSE.txt)

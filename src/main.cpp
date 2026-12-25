@@ -22,6 +22,7 @@
 // License: MIT
 // =============================================================
 
+#include <Arduino.h>
 #include <WiFi.h>
 #include <Wire.h>
 #include <WebServer.h>
@@ -36,12 +37,31 @@
 #define AP_PASSWORD       "adau1701"
 
 // ── Default pins ──────────────────────────────────────────────
-#define DEFAULT_SCL       17
-#define DEFAULT_SDA       16
-#define DEFAULT_RESET     21
-#define DEFAULT_SELFBOOT  19
-#define DEFAULT_LED        2
+#if defined(ARDUINO_ADAFRUIT_QTPY_ESP32S3_NOPSRAM) || defined(ARDUINO_ADAFRUIT_QTPY_ESP32S3_N4R2)
+  // Adafruit QT Py ESP32-S3
+  #define DEFAULT_SCL       6             // pad "SCL"
+  #define DEFAULT_SDA       7             // pad "SDA"
+  #define DEFAULT_RESET     18            // pad "A0"
+  #define DEFAULT_SELFBOOT  17            // pad "A1"
+  #define DEFAULT_LED       PIN_NEOPIXEL  // onboard NeoPixel (GPIO 39)
+#else
+  // Generic ESP32 DevKit
+  #define DEFAULT_SCL       17
+  #define DEFAULT_SDA       16
+  #define DEFAULT_RESET     21
+  #define DEFAULT_SELFBOOT  19
+  #define DEFAULT_LED        2
+#endif
 #define BOOT_BUTTON_PIN    0
+
+// ── GPIO limits (web configuration) ───────────────────────────
+#if CONFIG_IDF_TARGET_ESP32S3
+  #define MAX_GPIO          48
+  #define RESERVED_PINS_MSG "GPIO 19-20 (USB) and 26-32 (flash/PSRAM) are reserved, 22-25 do not exist."
+#else
+  #define MAX_GPIO          39
+  #define RESERVED_PINS_MSG "GPIO 6-11 are reserved for flash."
+#endif
 
 // ── DSP ───────────────────────────────────────────────────────
 #define DSP_I2C_ADDR      0x34
@@ -91,6 +111,7 @@ int      rxLen           = 0;
 
 String   savedSSID, savedPassword;
 int      pinSCL, pinSDA, pinRESET, pinSELFBOOT, pinLED;
+bool     ledOn           = false;
 
 // ── Prototypes ────────────────────────────────────────────────
 void loadConfig();
@@ -100,7 +121,10 @@ bool connectWiFi();
 void startAP();
 void setupHTTP();
 void initHardware();
+void initLED();
+void setLED(bool on);
 void blinkLED(int n);
+bool isPinAllowed(int pin);
 void scanI2C();
 void resetDSP();
 void captureWrite(uint16_t address, uint8_t* data, uint16_t dataLen);
@@ -165,11 +189,11 @@ void loop() {
   }
 
   if (!client || !client.connected()) {
-    digitalWrite(pinLED, LOW);
+    setLED(false);
     client = tcpServer->available();
     if (client) {
       Serial.printf("[TCP] Connection from %s\n", client.remoteIP().toString().c_str());
-      digitalWrite(pinLED, HIGH);
+      setLED(true);
       blinkLED(2);
       // Reset capture on new connection (new Download incoming)
       captureLen   = 0;
@@ -227,7 +251,7 @@ void savePins(int scl, int sda, int rst, int sb, int led) {
 // HARDWARE
 // =============================================================
 void initHardware() {
-  pinMode(pinLED,          OUTPUT); digitalWrite(pinLED,      LOW);
+  initLED();
   pinMode(pinSELFBOOT,     OUTPUT); digitalWrite(pinSELFBOOT, LOW);
   pinMode(pinRESET,        OUTPUT); digitalWrite(pinRESET,    HIGH);
   pinMode(BOOT_BUTTON_PIN, INPUT_PULLUP);
@@ -511,16 +535,16 @@ void setupHTTP() {
             "<button class='btn btn-blue'>Save WiFi &amp; reboot</button></form>";
 
     body += "<h3>GPIO Pins</h3>"
-            "<small>Do not use GPIO 6-11 (reserved for flash).</small>"
+            "<small>" RESERVED_PINS_MSG "</small>"
             "<form action='/save_pins' method='POST'>"
             "<div class='row'>"
-            "<div><label>SCL</label><input type='number' name='scl' value='" + String(pinSCL) + "' min='0' max='39'></div>"
-            "<div><label>SDA</label><input type='number' name='sda' value='" + String(pinSDA) + "' min='0' max='39'></div>"
+            "<div><label>SCL</label><input type='number' name='scl' value='" + String(pinSCL) + "' min='0' max='" + String(MAX_GPIO) + "'></div>"
+            "<div><label>SDA</label><input type='number' name='sda' value='" + String(pinSDA) + "' min='0' max='" + String(MAX_GPIO) + "'></div>"
             "</div><div class='row'>"
-            "<div><label>RESET</label><input type='number' name='rst' value='" + String(pinRESET) + "' min='0' max='39'></div>"
-            "<div><label>SELFBOOT</label><input type='number' name='sb' value='" + String(pinSELFBOOT) + "' min='0' max='39'></div>"
+            "<div><label>RESET</label><input type='number' name='rst' value='" + String(pinRESET) + "' min='0' max='" + String(MAX_GPIO) + "'></div>"
+            "<div><label>SELFBOOT</label><input type='number' name='sb' value='" + String(pinSELFBOOT) + "' min='0' max='" + String(MAX_GPIO) + "'></div>"
             "</div>"
-            "<label>LED</label><input type='number' name='led' value='" + String(pinLED) + "' min='0' max='39'>"
+            "<label>LED</label><input type='number' name='led' value='" + String(pinLED) + "' min='0' max='" + String(MAX_GPIO) + "'>"
             "<button class='btn btn-blue'>Save pins &amp; reboot</button></form>";
 
     body += "<h3>Factory reset</h3>"
@@ -573,11 +597,11 @@ void setupHTTP() {
     ok = ok && scl!=sda && scl!=rst && scl!=sb && scl!=led;
     ok = ok && sda!=rst && sda!=sb  && sda!=led;
     ok = ok && rst!=sb  && rst!=led && sb!=led;
-    for (int p:{scl,sda,rst,sb,led}) if(p>=6 && p<=11) ok=false;
+    for (int p:{scl,sda,rst,sb,led}) if (!isPinAllowed(p)) ok=false;
     if (!ok) {
       httpServer.send(400, "text/html",
         htmlHead("Error")+"<div class='err'>Invalid or duplicate pins. "
-        "GPIO 6-11 reserved. <a href='/config'>Back</a></div></body></html>");
+        RESERVED_PINS_MSG " <a href='/config'>Back</a></div></body></html>");
       return;
     }
     savePins(scl,sda,rst,sb,led);
@@ -785,11 +809,51 @@ void scanI2C() {
   }
 }
 
-void blinkLED(int n) {
-  bool wasOn = (digitalRead(pinLED)==HIGH);
-  for (int i=0; i<n; i++) {
-    digitalWrite(pinLED,HIGH); delay(100);
-    digitalWrite(pinLED,LOW);  delay(100);
+// =============================================================
+// GPIO / LED HELPERS
+// =============================================================
+bool isPinAllowed(int pin) {
+  if (pin < 0 || pin > MAX_GPIO) return false;
+#if CONFIG_IDF_TARGET_ESP32S3
+  if (pin == 19 || pin == 20) return false;  // native USB
+  if (pin >= 22 && pin <= 32) return false;  // 22-25 do not exist, 26-32 flash/PSRAM
+#else
+  if (pin >= 6 && pin <= 11)  return false;  // flash
+#endif
+  return true;
+}
+
+void initLED() {
+#ifdef PIN_NEOPIXEL
+  if (pinLED == PIN_NEOPIXEL) {
+  #ifdef NEOPIXEL_POWER
+    pinMode(NEOPIXEL_POWER, OUTPUT);
+    digitalWrite(NEOPIXEL_POWER, NEOPIXEL_POWER_ON);
+  #endif
+    setLED(false);
+    return;
   }
-  if (wasOn || (!apMode && client && client.connected())) digitalWrite(pinLED,HIGH);
+#endif
+  pinMode(pinLED, OUTPUT);
+  setLED(false);
+}
+
+void setLED(bool on) {
+  ledOn = on;
+#ifdef PIN_NEOPIXEL
+  if (pinLED == PIN_NEOPIXEL) {
+    rgbLedWrite(PIN_NEOPIXEL, 0, 0, on ? 32 : 0);  // dim blue
+    return;
+  }
+#endif
+  digitalWrite(pinLED, on ? HIGH : LOW);
+}
+
+void blinkLED(int n) {
+  bool wasOn = ledOn;
+  for (int i=0; i<n; i++) {
+    setLED(true);  delay(100);
+    setLED(false); delay(100);
+  }
+  if (wasOn || (!apMode && client && client.connected())) setLED(true);
 }

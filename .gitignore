@@ -1,3 +1,5 @@
+.pio/
+.vscode/
 build/
 *.bin.bak
 **/.DS_Store

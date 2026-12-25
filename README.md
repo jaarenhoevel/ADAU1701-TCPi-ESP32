@@ -8,7 +8,20 @@ Replaces ICP1 / ICP3 / ICP5 USB dongles. No pops or clicks thanks to hardware sa
 
 ---
 
+## Supported boards
+
+| Board | PlatformIO environment |
+|-------|------------------------|
+| Generic ESP32 DevKit | `esp32dev` (default) |
+| Adafruit QT Py ESP32-S3, 8MB flash / no PSRAM (5426) | `qtpy_esp32s3` |
+| Adafruit QT Py ESP32-S3, 4MB flash / 2MB PSRAM (5700) | `qtpy_esp32s3_n4r2` |
+
+---
+
 ## Flash the firmware
+
+> Options A, B and C flash a prebuilt image for the **generic ESP32 only**.
+> For the QT Py ESP32-S3, see [Build from source](#build-from-source).
 
 ### Option A — Web browser (Chrome or Edge, no software needed)
 👉 **[Open web installer](https://rarranzb.github.io/ADAU1701-TCPi-ESP32)**
@@ -41,16 +54,17 @@ All settings (WiFi credentials, GPIO pins) are configured from the web interface
 
 ## Wiring
 
-```
-ADAU1701 / JAB4 (J4)     ESP32
-────────────────────      ──────────
-SCL  ─────────────────→   GPIO 17
-SDA  ─────────────────→   GPIO 16
-RESET ────────────────→   GPIO 21
-SELFBOOT ─────────────→   GPIO 19
-3.3V ─────────────────→   3.3V
-GND  ─────────────────→   GND
-```
+| ADAU1701 / JAB4 (J4) | ESP32 DevKit | QT Py ESP32-S3 |
+|----------------------|--------------|----------------|
+| SCL      | GPIO 17 | SCL (GPIO 6) |
+| SDA      | GPIO 16 | SDA (GPIO 7) |
+| RESET    | GPIO 21 | A0 (GPIO 18) |
+| SELFBOOT | GPIO 19 | A1 (GPIO 17) |
+| 3.3V     | 3.3V    | 3V |
+| GND      | GND     | GND |
+
+The QT Py uses its onboard NeoPixel as the status LED. Its STEMMA QT connector
+is a separate I2C bus (SDA 41, SCL 40); to use it, set those pins in the web configuration.
 
 Pins are reconfigurable from `http://ESP32-IP/config`.
 
@@ -102,21 +116,32 @@ Pins are reconfigurable from `http://ESP32-IP/config`.
 
 ## Build from source
 
-1. Open `ADAU1701_TCPi_ESP32.ino` in Arduino IDE
-2. `Tools → Board → ESP32 Dev Module`
-3. `Sketch → Export Compiled Binary`
-4. Merge into a single file:
+This is a [PlatformIO](https://platformio.org) project. The source is in `src/main.cpp`.
 
 ```bash
-mkdir firmware
-esptool.py --chip esp32 merge_bin \
-  --output firmware/ADAU1701_TCPi_ESP32.bin \
-  0x1000  build/*/ADAU1701_TCPi_ESP32.ino.bootloader.bin \
-  0x8000  build/*/ADAU1701_TCPi_ESP32.ino.partitions.bin \
-  0x10000 build/*/ADAU1701_TCPi_ESP32.ino.bin
+# Generic ESP32
+pio run -e esp32dev -t upload
+
+# Adafruit QT Py ESP32-S3 (use qtpy_esp32s3_n4r2 for the PSRAM version)
+pio run -e qtpy_esp32s3 -t upload
+
+# Serial monitor
+pio device monitor
 ```
 
-5. Commit and push `firmware/ADAU1701_TCPi_ESP32.bin`
+If the QT Py is not detected, hold **BOOT**, tap **RESET**, release **BOOT**, and upload again.
+
+To update the prebuilt ESP32 image used by the web installer, build it and merge it into a single file:
+
+```bash
+pip install esptool
+pio run -e esp32dev
+esptool --chip esp32 merge-bin \
+  -o firmware/ADAU1701_TCPi_ESP32.bin \
+  0x1000  .pio/build/esp32dev/bootloader.bin \
+  0x8000  .pio/build/esp32dev/partitions.bin \
+  0x10000 .pio/build/esp32dev/firmware.bin
+```
 
 ---
 
